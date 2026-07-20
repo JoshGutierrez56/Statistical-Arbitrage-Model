@@ -22,6 +22,15 @@ logging.basicConfig(level=logging.INFO,
 logger = logging.getLogger("statarb_pipeline")
 OUT = Path("outputs")
 
+
+def _configure_console() -> None:
+    """Keep Unicode status output from crashing on legacy Windows consoles."""
+    if hasattr(sys.stdout, "reconfigure"):
+        try:
+            sys.stdout.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, OSError):
+            pass
+
 # Curated pairs with known economic rationale
 KNOWN_PAIRS = [
     ("SPY", "QQQ"),    # S&P 500 vs NASDAQ 100
@@ -34,6 +43,7 @@ KNOWN_PAIRS = [
 
 
 def main(args):
+    _configure_console()
     sys.path.insert(0, "src")
     from statarb.cointegration import test_cointegration, screen_pairs
     from statarb.kalman        import KalmanHedgeRatio, compare_hedge_ratios
@@ -50,11 +60,10 @@ def main(args):
 
     # ── Data ──────────────────────────────────────────────────────────
     if args.offline:
-        from garch_pipeline_data import synthetic_prices
-        sys.path.insert(0, "../garch-volatility/src")
-        from garch.data import synthetic_prices
-        tickers = [args.y, args.x]
-        prices  = synthetic_prices(tickers, args.start, args.end)
+        from statarb.data import synthetic_cointegrated_prices
+        prices = synthetic_cointegrated_prices(
+            args.y, args.x, args.start, args.end
+        )
         y_prices = prices[args.y]
         x_prices = prices[args.x]
     else:
@@ -71,8 +80,10 @@ def main(args):
             x_prices = prices[args.x].dropna()
         except Exception as exc:
             logger.warning("yfinance failed (%s) — synthetic fallback", exc)
-            from garch.data import synthetic_prices
-            prices   = synthetic_prices([args.y, args.x], args.start, args.end)
+            from statarb.data import synthetic_cointegrated_prices
+            prices = synthetic_cointegrated_prices(
+                args.y, args.x, args.start, args.end
+            )
             y_prices = prices[args.y]
             x_prices = prices[args.x]
 
